@@ -39,9 +39,9 @@ input[type=range]{padding:0;width:100%}
 #log{width:100%;height:90px;background:#0f172a;color:#94a3b8;border:1px solid #1f2a37;border-radius:6px;padding:6px;font-size:11px;font-family:monospace;resize:vertical}
 </style></head><body>
 <div class="row" style="justify-content:space-between"><h2 style="border:none;margin:0">Reachy 控制台</h2><span id="conn" class="pill off">未连接</span></div>
-<button class="btn-stop" onclick="call('self.otto.stop',{})">⏹ 停止 / 复位</button>
-<div class="row" style="margin-top:6px"><button class="btn-home" onclick="call('self.otto.action',{action:'home'})">⌂ 回零位</button>
-<button class="btn-zero" onclick="if(confirm('把当前6舵机读数固化为头部零位并保存？请先手动把头调水平！'))call('self.otto.set_reachy_zero',{})">⊕ 标定零位</button></div>
+<button class="btn-stop" onclick="call('self.reachmini.stop',{})">⏹ 停止 / 复位</button>
+<div class="row" style="margin-top:6px"><button class="btn-home" onclick="call('self.reachmini.action',{action:'home'})">⌂ 回零位</button>
+<button class="btn-zero" onclick="if(confirm('把当前6舵机读数固化为头部零位并保存？请先手动把头调水平！'))call('self.reachmini.set_zero',{})">⊕ 标定零位</button></div>
 
 <h2>💃 预设舞蹈</h2>
 <div class="row">
@@ -60,7 +60,7 @@ input[type=range]{padding:0;width:100%}
 
 <h2>🔧 微调</h2>
 <div id="trims"></div>
-<div class="row"><button onclick="call('self.otto.get_trims',{})">读取微调</button><button class="btn-go" onclick="setTrim()">保存微调</button></div>
+<div class="row"><button onclick="call('self.reachmini.get_trims',{})">读取微调</button><button class="btn-go" onclick="setTrim()">保存微调</button></div>
 
 <h2>🎬 动作录制</h2>
 <div class="row"><span class="lbl">本帧过渡ms<input id="recDur" type="number" value="500" min="50" max="3000" style="width:80px"></span>
@@ -106,18 +106,18 @@ let ws=null,seq=1;
 function log(s){let l=document.getElementById('log');l.value=(new Date().toLocaleTimeString()+' '+s+'\n')+l.value;}
 function connect(){ws=new WebSocket('ws://'+location.host+'/ws');ws.onopen=()=>{document.getElementById('conn').textContent='已连接';document.getElementById('conn').className='pill on';log('WS 已连接');poll();};ws.onclose=()=>{document.getElementById('conn').textContent='未连接';document.getElementById('conn').className='pill off';log('WS 断开，3秒后重连');setTimeout(connect,3000);};ws.onerror=()=>{ws.close();};ws.onmessage=e=>{try{let r=JSON.parse(e.data);if(r&&r.result&&r.result.content){log('← '+r.result.content[0].text);}else log('← '+e.data);}catch(_){log('← '+e.data);}};}
 function call(name,args){if(!ws||ws.readyState!=1){log('未连接，无法发送');return;}let m={jsonrpc:'2.0',id:seq++,method:'tools/call',params:{name:name,arguments:args}};ws.send(JSON.stringify(m));log('→ '+name+' '+JSON.stringify(args));}
-function dance(){call('self.otto.dance',{move:document.getElementById('move').value,cycles:parseInt(document.getElementById('cyc').value),bpm:parseInt(document.getElementById('bpm').value)});}
-function servos(){let s={};for(let i=1;i<=6;i++)s['s'+i]=parseInt(document.getElementById('sv'+i).value);call('self.otto.servo_sequences',{sequence:JSON.stringify({a:[{s:s,v:parseInt(document.getElementById('spd').value)}]})});}
+function dance(){call('self.reachmini.dance',{move:document.getElementById('move').value,cycles:parseInt(document.getElementById('cyc').value),bpm:parseInt(document.getElementById('bpm').value)});}
+function servos(){let s={};for(let i=1;i<=6;i++)s['s'+i]=parseInt(document.getElementById('sv'+i).value);call('self.reachmini.servo_sequences',{sequence:JSON.stringify({a:[{s:s,v:parseInt(document.getElementById('spd').value)}]})});}
 function home90(){for(let i=1;i<=6;i++){document.getElementById('sv'+i).value=90;document.getElementById('sv'+i+'v').textContent='90';}servos();}
-function setTrim(){let p=prompt('要保存哪个舵机的微调？输入 s1-s6','s1');if(!p)return;let v=parseInt(document.getElementById('tr'+p.slice(1)).value);call('self.otto.set_trim',{servo:p,trim_value:v});}
+function setTrim(){let p=prompt('要保存哪个舵机的微调？输入 s1-s6','s1');if(!p)return;let v=parseInt(document.getElementById('tr'+p.slice(1)).value);call('self.reachmini.set_trim',{servo:p,trim_value:v});}
 // ---- 动作录制（纯前端，复用 servo_sequences 摆位/预览）----
 let recFrames=[];
 function recUpdateCnt(){document.getElementById('recCnt').textContent=recFrames.length;}
 function recFrame(){let s={};for(let i=1;i<=6;i++)s['s'+i]=parseInt(document.getElementById('sv'+i).value);recFrames.push({s:s,dur_ms:parseInt(document.getElementById('recDur').value)});recUpdateCnt();log('记录第'+recFrames.length+'帧: '+s.s1+','+s.s2+','+s.s3+','+s.s4+','+s.s5+','+s.s6+' ('+document.getElementById('recDur').value+'ms)');}
 function recClear(){recFrames=[];recUpdateCnt();document.getElementById('recOut').value='';log('已清空录制');}
-function recPreview(){if(recFrames.length===0){log('无帧可预览');return;}let a=recFrames.map(f=>({s:f.s,v:f.dur_ms}));call('self.otto.servo_sequences',{sequence:JSON.stringify({a:a})});log('预览播放 '+recFrames.length+' 帧...');}
+function recPreview(){if(recFrames.length===0){log('无帧可预览');return;}let a=recFrames.map(f=>({s:f.s,v:f.dur_ms}));call('self.reachmini.servo_sequences',{sequence:JSON.stringify({a:a})});log('预览播放 '+recFrames.length+' 帧...');}
 function recExport(){if(recFrames.length===0){log('无帧可导出');return;}let name=prompt('给动作起个名字(英文/数字/下划线)','my_move');if(!name)return;let out={name:name,sample_ms:25,frames:recFrames};document.getElementById('recOut').value=JSON.stringify(out);log('已导出 '+recFrames.length+' 帧 → 下方文本框，复制内容交给我烘焙');}
-function poll(){if(ws&&ws.readyState==1){call('self.otto.get_status',{});}setTimeout(poll,1800);}
+function poll(){if(ws&&ws.readyState==1){call('self.reachmini.get_status',{});}setTimeout(poll,1800);}
 connect();
 </script></body></html>)HTML";
 

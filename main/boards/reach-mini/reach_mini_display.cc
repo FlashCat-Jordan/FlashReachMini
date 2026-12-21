@@ -1,4 +1,4 @@
-#include "otto_emoji_display.h"
+#include "reach_mini_display.h"
 
 #include <esp_log.h>
 
@@ -9,17 +9,17 @@
 #include "assets.h"
 #include "assets/lang_config.h"
 #include "board.h"
-#include "display/lvgl_display/emoji_collection.h"
 #include "display/lvgl_display/lvgl_image.h"
 #include "display/lvgl_display/lvgl_theme.h"
 #include "font_awesome.h"
 
-#define TAG "OttoEmojiDisplay"
+#define TAG "ReachMiniDisplay"
 
-// ---- 情绪码（供 OttoController 自主手势引擎读取）----
-// 原子存储：SetEmotion 在 LVGL/主线程写，otto_action/esp_timer 任务读，无锁安全。
+// ---- 情绪码（供 MotionController 自主手势引擎读取）----
+// 原子存储：SetEmotion 在 LVGL/主线程写，motion_action/esp_timer 任务读，无锁安全。
 static std::atomic<int> g_emotion_code{0};
-int OttoGetEmotionCode() { return g_emotion_code.load(std::memory_order_relaxed); }
+int GetEmotionCode() { return g_emotion_code.load(std::memory_order_relaxed); }
+
 // 把云端 emotion 字符串映射成 0..6 情绪码（未命中→0 中性）。
 static int EmotionToCode(const char* e) {
     if (!e || !e[0]) return 0;
@@ -40,13 +40,13 @@ static int EmotionToCode(const char* e) {
     return 0;  // neutral / unknown / staticstate
 }
 
-OttoEmojiDisplay::OttoEmojiDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel,
+ReachMiniDisplay::ReachMiniDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel,
                                    int width, int height, int offset_x, int offset_y, bool mirror_x,
                                    bool mirror_y, bool swap_xy)
     : SpiLcdDisplay(panel_io, panel, width, height, offset_x, offset_y, mirror_x, mirror_y,
                     swap_xy) {}
 
-void OttoEmojiDisplay::SetupUI() {
+void ReachMiniDisplay::SetupUI() {
     // Prevent duplicate calls - parent SetupUI() will also check, but check here for early return
     if (setup_ui_called_) {
         ESP_LOGW(TAG, "SetupUI() called multiple times, skipping duplicate call");
@@ -56,7 +56,7 @@ void OttoEmojiDisplay::SetupUI() {
     // Call parent SetupUI() first to create all lvgl objects
     SpiLcdDisplay::SetupUI();
 
-    // 隐藏低电量弹窗 —— Otto 用电池图标变色代替大弹窗，避免遮挡内容
+    // 隐藏低电量弹窗 —— 用电池图标变红代替大弹窗，避免遮挡内容
     if (low_battery_popup_ != nullptr) {
         lv_obj_add_flag(low_battery_popup_, LV_OBJ_FLAG_HIDDEN);
     }
@@ -93,7 +93,7 @@ void OttoEmojiDisplay::SetupUI() {
     if (eye_timer_ == nullptr) {
         eye_timer_ = lv_timer_create(
             [](lv_timer_t* t) {
-                auto* self = static_cast<OttoEmojiDisplay*>(lv_timer_get_user_data(t));
+                auto* self = static_cast<ReachMiniDisplay*>(lv_timer_get_user_data(t));
                 if (self) self->eye_.Tick();
             },
             33, this);
@@ -115,17 +115,17 @@ void OttoEmojiDisplay::SetupUI() {
     // 不再调用 SetEmotion：单眼就是表情，避免 GIF 覆盖眼睛。
 }
 
-void OttoEmojiDisplay::SetEmotion(const char* emotion) {
+void ReachMiniDisplay::SetEmotion(const char* emotion) {
     // Reachy 单眼版：眼睛本身就是表情，禁用 GIF/图标表情覆盖。
     // 保持 emoji_image_/emoji_label_ 隐藏，避免遮挡眼睛。
-    // 同时把情绪映射成情绪码存进原子变量，供 OttoController 手势引擎读取。
+    // 同时把情绪映射成情绪码存进原子变量，供 MotionController 手势引擎读取。
     g_emotion_code.store(EmotionToCode(emotion), std::memory_order_relaxed);
     DisplayLockGuard lock(this);
     if (emoji_image_ != nullptr) lv_obj_add_flag(emoji_image_, LV_OBJ_FLAG_HIDDEN);
     if (emoji_label_ != nullptr) lv_obj_add_flag(emoji_label_, LV_OBJ_FLAG_HIDDEN);
 }
 
-void OttoEmojiDisplay::SetupPreviewImage() {
+void ReachMiniDisplay::SetupPreviewImage() {
     DisplayLockGuard lock(this);
     if (preview_image_ == nullptr) {
         ESP_LOGW(TAG,
@@ -135,15 +135,8 @@ void OttoEmojiDisplay::SetupPreviewImage() {
     lv_obj_set_size(preview_image_, width_, height_);
 }
 
-void OttoEmojiDisplay::InitializeOttoEmojis() {
-    ESP_LOGI(TAG, "Otto表情初始化将由Assets系统处理");
-    // 表情初始化已移至assets系统,通过DEFAULT_EMOJI_COLLECTION=otto-gif配置
-    // assets.cc会从assets分区加载GIF表情并设置到theme
-    // Note: Default emotion is now set in SetupUI() after LVGL objects are created
-}
-
-LV_FONT_DECLARE(OTTO_ICON_FONT);
-void OttoEmojiDisplay::SetStatus(const char* status) {
+LV_FONT_DECLARE(STATUS_ICON_FONT);
+void ReachMiniDisplay::SetStatus(const char* status) {
     auto lvgl_theme = static_cast<LvglTheme*>(current_theme_);
     auto text_font = lvgl_theme->text_font()->font();
     DisplayLockGuard lock(this);
@@ -165,21 +158,21 @@ void OttoEmojiDisplay::SetStatus(const char* status) {
         eye_.SetStatus("idle");
 
     if (strcmp(status, Lang::Strings::LISTENING) == 0) {
-        lv_obj_set_style_text_font(status_label_, &OTTO_ICON_FONT, 0);
+        lv_obj_set_style_text_font(status_label_, &STATUS_ICON_FONT, 0);
         lv_label_set_text(status_label_, "\xEF\x84\xB0");  // U+F130 麦克风图标
         lv_obj_clear_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(network_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(battery_label_, LV_OBJ_FLAG_HIDDEN);
         return;
     } else if (strcmp(status, Lang::Strings::SPEAKING) == 0) {
-        lv_obj_set_style_text_font(status_label_, &OTTO_ICON_FONT, 0);
+        lv_obj_set_style_text_font(status_label_, &STATUS_ICON_FONT, 0);
         lv_label_set_text(status_label_, "\xEF\x80\xA8");  // U+F028 说话图标
         lv_obj_clear_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(network_label_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(battery_label_, LV_OBJ_FLAG_HIDDEN);
         return;
     } else if (strcmp(status, Lang::Strings::CONNECTING) == 0) {
-        lv_obj_set_style_text_font(status_label_, &OTTO_ICON_FONT, 0);
+        lv_obj_set_style_text_font(status_label_, &STATUS_ICON_FONT, 0);
         lv_label_set_text(status_label_, "\xEF\x83\x81");  // U+F0c1 连接图标
         lv_obj_clear_flag(status_label_, LV_OBJ_FLAG_HIDDEN);
         return;
@@ -196,7 +189,7 @@ void OttoEmojiDisplay::SetStatus(const char* status) {
     lv_label_set_text(status_label_, status);
 }
 
-void OttoEmojiDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
+void ReachMiniDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
     DisplayLockGuard lock(this);
     if (preview_image_ == nullptr) {
         ESP_LOGE(TAG, "Preview image is not initialized");
@@ -234,11 +227,11 @@ void OttoEmojiDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
     ESP_ERROR_CHECK(esp_timer_start_once(preview_timer_, PREVIEW_IMAGE_DURATION_MS * 1000));
 }
 
-void OttoEmojiDisplay::UpdateStatusBar(bool update_all) {
+void ReachMiniDisplay::UpdateStatusBar(bool update_all) {
     // 先调用父类更新（电池图标、网络图标、时间等）
     SpiLcdDisplay::UpdateStatusBar(update_all);
 
-    // Otto 定制：低电量时电池图标变红，而不是弹出红色弹窗
+    // 低电量时电池图标变红，代替大弹窗
     auto& board = Board::GetInstance();
     int battery_level;
     bool charging, discharging;

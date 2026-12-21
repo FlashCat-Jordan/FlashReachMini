@@ -110,7 +110,7 @@ Once connected to Wi-Fi, open `http://<device-ip>:8080/` from any browser on the
 | Power | Li-ion battery + USB (battery voltage monitoring supported) |
 
 - See [docs/硬件与引脚.md](docs/硬件与引脚.md) (Chinese) for GPIO pinouts, servo ordering, and safety limits.
-- Servo headers follow the Shanmao 1 Otto camera board silkscreen and map sequentially to Stewart joints `s1..s6` (configurable in `main/boards/otto-robot/config.h`).
+- Servo headers follow the Shanmao 1 all-in-one robot board silkscreen and map sequentially to Stewart joints `s1..s6` (configurable in `main/boards/reach-mini/config.h`).
 - This repository does **not** include Reachy Mini hardware design files or CAD/3D models.
 
 ## Build & Flash
@@ -136,7 +136,7 @@ idf.py -p /dev/cu.usbmodemXXXX flash monitor
 <details>
 <summary>Default build configuration &amp; merged-binary flashing</summary>
 
-- Board target: `BOARD_TYPE_OTTO_ROBOT` (only `otto-robot` is retained in this repository)
+- Board target: `CONFIG_BOARD_TYPE_REACH_MINI` (only `reach-mini` is retained in this repository)
 - Partition table: `partitions/v2/16m.csv` (16 MB flash: 3.9 MB app + 8 MB assets)
 - Language / wake word defaults: Simplified Chinese, wake word **"你好小智"** (customizable via `idf.py menuconfig`)
 - `idf.py flash` flashes bootloader, partition table, app, and assets automatically via `build/flash_args`. To create and flash a single merged image instead:
@@ -169,9 +169,12 @@ FlashReachMini/
 │   ├── audio/ display/ protocols/     # Audio chain, LVGL display base, WebSocket/MQTT
 │   └── boards/
 │       ├── common/                    # Shared board drivers (Wi-Fi, camera, power)
-│       └── otto-robot/                # FlashReachMini board implementation
+│       └── reach-mini/                # FlashReachMini board implementation
 │           ├── config.h               # Pinout & REACHY_STEWART_CONFIG
-│           ├── otto_controller.cc     # Action queue, MCP tools, auto-gesture engine
+│           ├── reach_mini_board.cc    # Board init: LCD, audio, camera, web console
+│           ├── motion_controller.cc   # Action queue, MCP tools, auto-gesture engine
+│           ├── reach_mini_display.cc/.h # Single-eye display wrapper & emotion mapping
+│           ├── status_icon_font.c     # Status bar icon font
 │           ├── reachy_player.cc/.h    # Baked lookup-table player
 │           ├── reachy_eye.cc/.h       # Single-eye LVGL UI
 │           ├── reachy_dances_data.h   # 120 baked moves (generated)
@@ -188,34 +191,34 @@ FlashReachMini/
 ### Customization
 
 - **Motions**: edit `tools/reachy_bake/reachy_dances.*` or record keyframes in the web console and run the baker per [tools/reachy_bake/README.md](tools/reachy_bake/README.md). Verified builds leave ~2% (~90 KB) free in the app partition — check `idf.py size` before adding large tables.
-- **Pins & servo mapping**: edit `CAMERA_VERSION_CONFIG` and `REACHY_STEWART_CONFIG` in `main/boards/otto-robot/config.h`.
-- **Web console & MCP tools**: see `websocket_control_server.cc` and `otto_controller.cc` (`RegisterMcpTools()`). Board architecture and AI coding guidelines are documented in [main/boards/otto-robot/README.md](main/boards/otto-robot/README.md) and [AGENTS.md](AGENTS.md).
+- **Pins & servo mapping**: edit `CAMERA_VERSION_CONFIG` and `REACHY_STEWART_CONFIG` in `main/boards/reach-mini/config.h`.
+- **Web console & MCP tools**: see `websocket_control_server.cc` and `motion_controller.cc` (`RegisterMcpTools()`). Board architecture and AI coding guidelines are documented in [main/boards/reach-mini/README.md](main/boards/reach-mini/README.md) and [AGENTS.md](AGENTS.md).
 
 <details>
 <summary>All device-side MCP tools (15)</summary>
 
 | Tool | Description | Key arguments |
 |---|---|---|
-| `self.otto.dance` | Play a baked dance/move | `move` (see `list_dances`), `cycles` 1–10, `bpm` 60–180 |
-| `self.otto.list_dances` | List all 120 preset move names | — |
-| `self.otto.play_user_move` | Play a baked user-recorded move | `name`, `cycles` 1–10 |
-| `self.otto.list_user_moves` | List baked user moves | — |
-| `self.otto.set_auto_gesture` | Toggle autonomous gesture engine | `enabled`: true / false |
-| `self.otto.set_reachy_zero` | Save current pose as zero reference | — |
-| `self.otto.set_trim` | Save per-servo trim | `servo`: `s1..s6`, `trim_value`: `-50..50` |
-| `self.otto.get_trims` | Read all 6 servo trims | — |
-| `self.otto.servo_sequences` | Execute custom servo sequence | `sequence`: JSON string |
-| `self.otto.action` | Basic action | `action`: `home` |
-| `self.otto.stop` | Stop immediately and return home | — |
-| `self.otto.get_status` | Query `moving` / `idle` status | — |
-| `self.otto.get_ip` | Query Wi-Fi IP address | — |
+| `self.reachmini.dance` | Play a baked dance/move | `move` (see `list_dances`), `cycles` 1–10, `bpm` 60–180 |
+| `self.reachmini.list_dances` | List all 120 preset move names | — |
+| `self.reachmini.play_user_move` | Play a baked user-recorded move | `name`, `cycles` 1–10 |
+| `self.reachmini.list_user_moves` | List baked user moves | — |
+| `self.reachmini.set_auto_gesture` | Toggle autonomous gesture engine | `enabled`: true / false |
+| `self.reachmini.set_zero` | Save current pose as zero reference | — |
+| `self.reachmini.set_trim` | Save per-servo trim | `servo`: `s1..s6`, `trim_value`: `-50..50` |
+| `self.reachmini.get_trims` | Read all 6 servo trims | — |
+| `self.reachmini.servo_sequences` | Execute custom servo sequence | `sequence`: JSON string |
+| `self.reachmini.action` | Basic action | `action`: `home` |
+| `self.reachmini.stop` | Stop immediately and return home | — |
+| `self.reachmini.get_status` | Query `moving` / `idle` status | — |
+| `self.reachmini.get_ip` | Query Wi-Fi IP address | — |
 | `self.battery.get_level` | Query battery percentage & charging | — |
 | `self.camera.take_photo` | Capture & analyze photo (if fitted) | Server-supplied parameters |
 
 JSON-RPC example (`ws://<device-ip>:8080/ws`):
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"self.otto.dance","arguments":{"move":"simple_nod","cycles":2,"bpm":114}}}
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"self.reachmini.dance","arguments":{"move":"simple_nod","cycles":2,"bpm":114}}}
 ```
 
 </details>
@@ -238,5 +241,5 @@ FlashReachMini uses **layered licensing** (see [THIRD_PARTY_NOTICES.md](THIRD_PA
 
 - FlashCat Technology: <https://shanmaotech.cn/>
 - Flashduck: <https://github.com/FlashCat-Jordan/Flashduck>
-- Shanmao 1 Otto Camera: <https://github.com/FlashCat-Jordan/shanmao1-otto>
-- Docs: [User Guide (中文)](docs/使用说明.md) · [Hardware & Pinout](docs/硬件与引脚.md) · [Baker Tools](tools/reachy_bake/README.md) · [Board Docs](main/boards/otto-robot/README.md)
+- Shanmao 1 Dev Board Base: <https://github.com/FlashCat-Jordan/shanmao1-otto>
+- Docs: [User Guide (中文)](docs/使用说明.md) · [Hardware & Pinout](docs/硬件与引脚.md) · [Baker Tools](tools/reachy_bake/README.md) · [Board Docs](main/boards/reach-mini/README.md)

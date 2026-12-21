@@ -15,17 +15,17 @@
 #include "lamp_controller.h"
 #include "led/single_led.h"
 #include "mcp_server.h"
-#include "otto_emoji_display.h"
 #include "power_manager.h"
+#include "reach_mini_display.h"
 #include "system_reset.h"
 #include "websocket_control_server.h"
 #include "wifi_board.h"
 
-#define TAG "OttoRobot"
+#define TAG "ReachMiniBoard"
 
-extern void InitializeOttoController(const HardwareConfig& hw_config);
+extern void InitializeMotionController(const HardwareConfig& hw_config);
 
-class OttoRobot : public WifiBoard {
+class ReachMiniBoard : public WifiBoard {
 private:
     LcdDisplay* display_;
     PowerManager* power_manager_;
@@ -36,7 +36,7 @@ private:
     i2c_master_bus_handle_t i2c_bus_;
     Camera* camera_;
     bool has_camera_;
-    OttoCameraType camera_type_;
+    BoardCameraType camera_type_;
 
     bool DetectHardwareVersion() {
         ledc_timer_config_t ledc_timer = {
@@ -172,7 +172,7 @@ private:
                     if (ret == ESP_OK) {
                         detected_pid = (pid_high << 8) | pid_low;
                         ESP_LOGI(TAG, "GC2145检测: PID=0x%04X (地址=0x%02X)", detected_pid, addr);
-                        if (detected_pid == OTTO_GC2145_PID) {
+                        if (detected_pid == CAM_GC2145_PID) {
                             ESP_LOGI(TAG, "检测到摄像头 (GC2145方式) PID=0x%04X", detected_pid);
                             camera_found = true;
                             i2c_master_bus_rm_device(dev_handle);
@@ -189,20 +189,20 @@ private:
             i2c_del_master_bus(i2c_bus_);
             i2c_bus_ = nullptr;
             ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL, 0);
-            camera_type_ = OTTO_CAMERA_NONE;
+            camera_type_ = BOARD_CAMERA_NONE;
         } else {
             // 根据 PID 判断摄像头类型
-            if (detected_pid == OTTO_OV2640_PID_1 || detected_pid == OTTO_OV2640_PID_2) {
-                camera_type_ = OTTO_CAMERA_OV2640;
+            if (detected_pid == CAM_OV2640_PID_1 || detected_pid == CAM_OV2640_PID_2) {
+                camera_type_ = BOARD_CAMERA_OV2640;
                 ESP_LOGI(TAG, "摄像头类型: OV2640 (PID=0x%04X)", detected_pid);
-            } else if (detected_pid == OTTO_OV3660_PID) {
-                camera_type_ = OTTO_CAMERA_OV3660;
+            } else if (detected_pid == CAM_OV3660_PID) {
+                camera_type_ = BOARD_CAMERA_OV3660;
                 ESP_LOGI(TAG, "摄像头类型: OV3660 (PID=0x%04X)", detected_pid);
-            } else if (detected_pid == OTTO_GC2145_PID) {
-                camera_type_ = OTTO_CAMERA_GC2145;
+            } else if (detected_pid == CAM_GC2145_PID) {
+                camera_type_ = BOARD_CAMERA_GC2145;
                 ESP_LOGI(TAG, "摄像头类型: GC2145 (PID=0x%04X)", detected_pid);
             } else {
-                camera_type_ = OTTO_CAMERA_UNKNOWN;
+                camera_type_ = BOARD_CAMERA_UNKNOWN;
                 ESP_LOGW(TAG, "未知摄像头类型，PID=0x%04X", detected_pid);
             }
         }
@@ -252,7 +252,7 @@ private:
         esp_lcd_panel_swap_xy(panel, DISPLAY_SWAP_XY);
         esp_lcd_panel_mirror(panel, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y);
 
-        display_ = new OttoEmojiDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
+        display_ = new ReachMiniDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
                                         DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
                                         DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
     }
@@ -268,12 +268,12 @@ private:
         });
     }
 
-    void InitializeOttoController() { ::InitializeOttoController(hw_config_); }
+    void InitializeMotionController() { ::InitializeMotionController(hw_config_); }
 
 public:
     const HardwareConfig& GetHardwareConfig() const { return hw_config_; }
 
-    OttoCameraType GetCameraType() const { return camera_type_; }
+    BoardCameraType GetCameraType() const { return camera_type_; }
 
 private:
     void InitializeWebSocketControlServer() {
@@ -333,8 +333,8 @@ private:
             config.xclk_freq_hz = CAMERA_XCLK_FREQ;
             config.pixel_format = PIXFORMAT_RGB565;
             // VGA(640x480,4:3): 用满 GC2145 全画幅,避免 240x240 中心裁切丢视野。
-        // 预览走 lcd_display 等比缩放,上传 JPEG 同帧,均不裁切。
-        config.frame_size = FRAMESIZE_VGA;
+            // 预览走 lcd_display 等比缩放,上传 JPEG 同帧,均不裁切。
+            config.frame_size = FRAMESIZE_VGA;
             config.jpeg_quality = 12;
             config.fb_count = 2;
             config.fb_location = CAMERA_FB_IN_PSRAM;
@@ -344,17 +344,17 @@ private:
 
             // 根据摄像头类型设置不同的翻转参数
             switch (camera_type_) {
-                case OTTO_CAMERA_OV3660:
+                case BOARD_CAMERA_OV3660:
                     camera_->SetVFlip(true);
                     camera_->SetHMirror(true);
                     ESP_LOGI(TAG, "OV3660: 设置 VFlip=true, HMirror=true");
                     break;
-                case OTTO_CAMERA_GC2145:
+                case BOARD_CAMERA_GC2145:
                     camera_->SetVFlip(true);
                     camera_->SetHMirror(true);
                     ESP_LOGI(TAG, "GC2145: 设置 VFlip=true, HMirror=true");
                     break;
-                case OTTO_CAMERA_OV2640:
+                case BOARD_CAMERA_OV2640:
                 default:
                     camera_->SetVFlip(true);
                     camera_->SetHMirror(true);
@@ -384,17 +384,17 @@ private:
     }
 
 public:
-    OttoRobot()
+    ReachMiniBoard()
         : boot_button_(BOOT_BUTTON_GPIO),
           audio_codec_(nullptr),
           i2c_bus_(nullptr),
           camera_(nullptr),
           has_camera_(false),
-          camera_type_(OTTO_CAMERA_NONE) {
-#if OTTO_HARDWARE_VERSION == OTTO_VERSION_NO_CAMERA
+          camera_type_(BOARD_CAMERA_NONE) {
+#if BOARD_HARDWARE_VERSION == HW_VERSION_NO_CAMERA
         // 强制使用无摄像头版本（物理不同的板子，引脚布局不同）
         has_camera_ = false;
-        camera_type_ = OTTO_CAMERA_NONE;
+        camera_type_ = BOARD_CAMERA_NONE;
         ESP_LOGI(TAG, "强制使用无摄像头版本配置");
         hw_config_ = NON_CAMERA_VERSION_CONFIG;
 #else
@@ -409,11 +409,11 @@ public:
             ESP_LOGI(TAG, "未检测到摄像头模块，使用摄像头版引脚但禁用摄像头功能");
         }
 
-#if OTTO_HARDWARE_VERSION == OTTO_VERSION_CAMERA
+#if BOARD_HARDWARE_VERSION == HW_VERSION_CAMERA
         // 强制要求摄像头：即使检测失败也标记为有摄像头
         if (!has_camera_) {
             has_camera_ = true;
-            camera_type_ = OTTO_CAMERA_UNKNOWN;
+            camera_type_ = BOARD_CAMERA_UNKNOWN;
             ESP_LOGW(TAG, "强制摄像头模式，但未检测到具体类型");
             i2c_master_bus_config_t i2c_bus_cfg = {
                 .i2c_port = I2C_NUM_0,
@@ -442,7 +442,7 @@ public:
             }
         }
 
-        InitializeOttoController();
+        InitializeMotionController();
         ws_control_server_ = nullptr;
         GetBacklight()->RestoreBrightness();
     }
@@ -470,4 +470,4 @@ public:
     virtual Camera* GetCamera() override { return has_camera_ ? camera_ : nullptr; }
 };
 
-DECLARE_BOARD(OttoRobot);
+DECLARE_BOARD(ReachMiniBoard);

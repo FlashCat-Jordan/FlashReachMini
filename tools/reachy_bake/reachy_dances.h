@@ -77,8 +77,8 @@ MoveOffsets move_jackson_square(float t);
 // =====================================================================
 // 100 个新动作（2026 扩展包）。覆盖：点头/低头、左右看、侧歪、害羞、
 // 藏起来、转圈、跳舞、弹跳、情绪表达。仍为 IK 轨迹函数（pos/ori 偏移），
-// 由 bake.cc 离线烘焙进 reachy_dances_data.h，经 self.otto.dance 播放。
-// 动作清单改用 self.otto.list_dances 在线查询（描述不内联名字，避免
+// 由 bake.cc 离线烘焙进 reachy_dances_data.h，经 self.reachmini.dance 播放。
+// 动作清单改用 self.reachmini.list_dances 在线查询（描述不内联名字，避免
 // 撑爆 tools/list 8000 字节分页）。
 // =====================================================================
 

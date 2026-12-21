@@ -119,12 +119,12 @@ endchoice
 
 choice BOARD_TYPE
     prompt "Target Board"
-    default BOARD_TYPE_OTTO_ROBOT
+    default BOARD_TYPE_REACH_MINI
     help
-        FlashReachMini（闪猫1号全能机器人开发板）只使用 otto-robot 板级；本仓库已移除其他板卡。
+        FlashReachMini（闪猫1号全能机器人开发板）只使用 reach-mini 板级；本仓库已移除其他板卡。
 
-    config BOARD_TYPE_OTTO_ROBOT
-        bool "Otto Robot / 闪猫1号全能机器人开发板"
+    config BOARD_TYPE_REACH_MINI
+        bool "FlashReachMini / 闪猫1号全能机器人开发板"
         depends on IDF_TARGET_ESP32S3
 endchoice
 

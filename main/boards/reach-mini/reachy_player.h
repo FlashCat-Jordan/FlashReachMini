@@ -5,7 +5,7 @@
 // stewart 舵机角度下发给底层 ServoChannel。固件不做任何 IK/舞蹈引擎运算——只查表。
 //
 // servo_deg = center_deg + gain * (delta_mrad/1000) + trim   clamp[0,180]
-// 其中 center_deg 由用户用 self.otto.set_reachy_zero 物理标定后存 NVS。
+// 其中 center_deg 由用户用 self.reachmini.set_zero 物理标定后存 NVS。
 
 #include "config.h"
 #include "servo_channel.h"

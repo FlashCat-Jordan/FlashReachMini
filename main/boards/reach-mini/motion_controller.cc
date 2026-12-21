@@ -1,12 +1,16 @@
 /*
-    Reachy Mini 风格的控制器（MCP 协议）
+    FlashReachMini 运动控制器（MCP 协议 + 自主手势引擎）
     6 个舵机当作 stewart_1..6 并联平台电机；
     舞蹈动作由 ReachyPlayer 播放离线烘焙表。
 */
 
 #include <cJSON.h>
 #include <esp_log.h>
+#include <esp_system.h>  // esp_random()
+#include <esp_timer.h>
+#include <wifi_manager.h>
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 
@@ -15,19 +19,14 @@
 #include "config.h"
 #include "device_state.h"
 #include "mcp_server.h"
-#include "otto_emoji_display.h"
-#include "servo_platform.h"
 #include "power_manager.h"
+#include "reach_mini_display.h"
 #include "reachy_player.h"
 #include "sdkconfig.h"
+#include "servo_platform.h"
 #include "settings.h"
-#include <wifi_manager.h>
 
-#include <esp_timer.h>
-#include <esp_system.h>  // esp_random()
-#include <atomic>
-
-#define TAG "OttoController"
+#define TAG "MotionController"
 
 // ---- 自主手势引擎动作表（须在类前定义，供 PickMoveList 的 sizeof/count 使用）----
 // 名字须与 reachy_dances_data.h 的 kBakedMoves 一致。
@@ -35,37 +34,37 @@ namespace {
 const char* const kG_SpeakHappy[] = {    // 说话+开心/积极
     "happy_dance", "laughing", "excited_wiggle", "wave_hello", "happy_bounce",
     "boogie", "salsa", "mamba", "twirl", "disco_point"};
-const int kG_SpeakHappyN = (int)(sizeof(kG_SpeakHappy)/sizeof(kG_SpeakHappy[0]));
+const int kG_SpeakHappyN = (int)(sizeof(kG_SpeakHappy) / sizeof(kG_SpeakHappy[0]));
 const char* const kG_SpeakSad[] = {      // 说话+难过/低落
     "sad_droop", "bored_sag", "drowsy", "slow_lower_head", "float_bob"};
-const int kG_SpeakSadN = (int)(sizeof(kG_SpeakSad)/sizeof(kG_SpeakSad[0]));
+const int kG_SpeakSadN = (int)(sizeof(kG_SpeakSad) / sizeof(kG_SpeakSad[0]));
 const char* const kG_SpeakAngry[] = {     // 说话+生气
     "angry_shake", "off_balance", "zigzag", "headbang_fast"};
-const int kG_SpeakAngryN = (int)(sizeof(kG_SpeakAngry)/sizeof(kG_SpeakAngry[0]));
+const int kG_SpeakAngryN = (int)(sizeof(kG_SpeakAngry) / sizeof(kG_SpeakAngry[0]));
 const char* const kG_SpeakSurprise[] = { // 说话+惊讶/害怕
     "surprised", "alert_gaze", "flinch", "spring_up", "pogo"};
-const int kG_SpeakSurpriseN = (int)(sizeof(kG_SpeakSurprise)/sizeof(kG_SpeakSurprise[0]));
+const int kG_SpeakSurpriseN = (int)(sizeof(kG_SpeakSurprise) / sizeof(kG_SpeakSurprise[0]));
 const char* const kG_SpeakShy[] = {      // 说话+害羞
     "shy_hide", "coy_tuck", "bashful", "shy_peek_back", "timid_nod", "shy_blush"};
-const int kG_SpeakShyN = (int)(sizeof(kG_SpeakShy)/sizeof(kG_SpeakShy[0]));
+const int kG_SpeakShyN = (int)(sizeof(kG_SpeakShy) / sizeof(kG_SpeakShy[0]));
 const char* const kG_SpeakThink[] = {    // 说话+思考/好奇
     "thinking", "curious_scan", "ponder_nod", "watchful", "head_tilt_slow", "curious_lean"};
-const int kG_SpeakThinkN = (int)(sizeof(kG_SpeakThink)/sizeof(kG_SpeakThink[0]));
+const int kG_SpeakThinkN = (int)(sizeof(kG_SpeakThink) / sizeof(kG_SpeakThink[0]));
 const char* const kG_SpeakNeutral[] = {  // 说话+中性：万能舒缓、不夸张
     "gentle_nod", "look_left_right", "head_tilt_slow", "ponder_nod", "breathe",
     "shy_glance", "float_bob", "wave_dance", "mamba"};
-const int kG_SpeakNeutralN = (int)(sizeof(kG_SpeakNeutral)/sizeof(kG_SpeakNeutral[0]));
+const int kG_SpeakNeutralN = (int)(sizeof(kG_SpeakNeutral) / sizeof(kG_SpeakNeutral[0]));
 const char* const kG_Listen[] = {        // 聆听中：专注、留意用户、不夸张
     "look_left_right", "curious_scan", "watchful", "gentle_nod", "alert_gaze",
     "peek_left", "peek_right", "shy_glance", "scanning_horizon", "gentle_bounce"};
-const int kG_ListenN = (int)(sizeof(kG_Listen)/sizeof(kG_Listen[0]));
+const int kG_ListenN = (int)(sizeof(kG_Listen) / sizeof(kG_Listen[0]));
 const char* const kG_Idle[] = {          // 待机：闲适、稀疏
     "breathe", "float_bob", "drowsy", "slow_lower_head", "head_tilt_slow",
     "gentle_bounce", "ponder_nod"};
-const int kG_IdleN = (int)(sizeof(kG_Idle)/sizeof(kG_Idle[0]));
+const int kG_IdleN = (int)(sizeof(kG_Idle) / sizeof(kG_Idle[0]));
 }  // namespace
 
-class OttoController {
+class MotionController {
 private:
     ServoPlatform servos_;
     ReachyPlayer* reachy_player_ = nullptr;
@@ -76,17 +75,17 @@ private:
 
     // ---- 自主手势引擎 ----
     // 1Hz esp_timer 轮询对话状态(说话/聆听/待机)+ 情绪码，按需入队一个短动作。
-    // 只判断+入队，真正舵机运动仍在 otto_action 任务跑（最高优先级但每步 vTaskDelay 让出 CPU）。
+    // 只判断+入队，真正舵机运动仍在 motion_action 任务跑（最高优先级但每步 vTaskDelay 让出 CPU）。
     // 性能：tick 极轻；只在"非忙"时入队，不堆积；冷却避免动作太密。
     esp_timer_handle_t gesture_timer_ = nullptr;
-    std::atomic<bool> gesture_enabled_{true};  // 可被 MCP 工具 self.otto.set_auto_gesture 开关
-    uint32_t last_gesture_ms_ = 0;              // 上次入队手势的时刻（esp_timer_get_time/1000）
+    std::atomic<bool> gesture_enabled_{true};  // 可被 MCP 工具 self.reachmini.set_auto_gesture 开关
+    uint32_t last_gesture_ms_ = 0;             // 上次入队手势的时刻（esp_timer_get_time/1000）
 
     // 选动作表（按状态×情绪）。定义在类之前的文件作用域（kG_*）。
     struct MoveList { const char* const* moves; int n; int cooldown_ms; int jitter_ms; int bpm; };
 
     static void GestureTick(void* arg) {
-        OttoController* c = static_cast<OttoController*>(arg);
+        MotionController* c = static_cast<MotionController*>(arg);
         c->MaybeGesture();
     }
 
@@ -106,12 +105,12 @@ private:
         if (state == kDeviceStateSpeaking) {
             switch (emo) {
                 case 1: { static const MoveList m{kG_SpeakHappy,    kG_SpeakHappyN,    2200, 1500, 128}; return &m; }
-                case 2: { static const MoveList m{kG_SpeakSad,     kG_SpeakSadN,      3000, 1500, 100}; return &m; }
-                case 3: { static const MoveList m{kG_SpeakAngry,   kG_SpeakAngryN,    2500, 1200, 130}; return &m; }
-                case 4: { static const MoveList m{kG_SpeakSurprise,kG_SpeakSurpriseN, 2200, 1200, 130}; return &m; }
-                case 5: { static const MoveList m{kG_SpeakThink,   kG_SpeakThinkN,    3000, 1500, 108}; return &m; }
-                case 6: { static const MoveList m{kG_SpeakShy,     kG_SpeakShyN,      2800, 1500, 112}; return &m; }
-                default:{ static const MoveList m{kG_SpeakNeutral, kG_SpeakNeutralN,  2600, 1500, 114}; return &m; }
+                case 2: { static const MoveList m{kG_SpeakSad,      kG_SpeakSadN,      3000, 1500, 100}; return &m; }
+                case 3: { static const MoveList m{kG_SpeakAngry,    kG_SpeakAngryN,    2500, 1200, 130}; return &m; }
+                case 4: { static const MoveList m{kG_SpeakSurprise, kG_SpeakSurpriseN, 2200, 1200, 130}; return &m; }
+                case 5: { static const MoveList m{kG_SpeakThink,    kG_SpeakThinkN,    3000, 1500, 108}; return &m; }
+                case 6: { static const MoveList m{kG_SpeakShy,      kG_SpeakShyN,      2800, 1500, 112}; return &m; }
+                default:{ static const MoveList m{kG_SpeakNeutral,  kG_SpeakNeutralN,  2600, 1500, 114}; return &m; }
             }
         }
         return nullptr;  // connecting/starting/upgrading/... 不做手势
@@ -125,7 +124,7 @@ private:
         if (uxQueueMessagesWaiting(action_queue_) > 0) return;
 
         DeviceState state = Application::GetInstance().GetDeviceState();
-        int emo = OttoGetEmotionCode();
+        int emo = GetEmotionCode();
         const MoveList* ml = PickMoveList(state, emo);
         if (!ml || ml->n <= 0) return;
 
@@ -140,7 +139,7 @@ private:
         ESP_LOGI(TAG, "手势引擎: state=%d emo=%d → %s (bpm %d)", (int)state, emo, ml->moves[idx], ml->bpm);
     }
 
-    struct OttoActionParams {
+    struct MotionActionParams {
         int action_type;
         int cycles;
         int bpm;
@@ -155,13 +154,13 @@ private:
         ACTION_HOME = 1,
         ACTION_SERVO_SEQUENCE = 2,
         ACTION_REACHY_DANCE = 3,
-        ACTION_SET_REACHY_ZERO = 4,
+        ACTION_SET_ZERO = 4,
         ACTION_PLAY_USER_MOVE = 5,
     };
 
     static void ActionTask(void* arg) {
-        OttoController* c = static_cast<OttoController*>(arg);
-        OttoActionParams params;
+        MotionController* c = static_cast<MotionController*>(arg);
+        MotionActionParams params;
         c->servos_.AttachAll();
 
         while (true) {
@@ -175,7 +174,7 @@ private:
                     c->reachy_player_->Play(params.move_name, params.cycles, params.bpm, &c->stop_flag_);
                 } else if (params.action_type == ACTION_PLAY_USER_MOVE) {
                     c->reachy_player_->PlayUserMove(params.move_name, params.cycles, &c->stop_flag_);
-                } else if (params.action_type == ACTION_SET_REACHY_ZERO) {
+                } else if (params.action_type == ACTION_SET_ZERO) {
                     c->reachy_player_->SaveCurrentAsZero();
                 } else if (params.action_type == ACTION_HOME) {
                     c->reachy_player_->Home();
@@ -196,7 +195,7 @@ private:
         }
     }
 
-    static void ExecuteServoSequence(OttoController* c, const char* json_str) {
+    static void ExecuteServoSequence(MotionController* c, const char* json_str) {
         cJSON* json = cJSON_Parse(json_str);
         if (!json) {
             ESP_LOGE(TAG, "舵机序列JSON解析失败: %s", json_str);
@@ -316,13 +315,13 @@ private:
 
     void StartActionTaskIfNeeded() {
         if (action_task_handle_ == nullptr) {
-            xTaskCreate(ActionTask, "otto_action", 1024 * 8, this, configMAX_PRIORITIES - 1,
-                        &action_task_handle_);  // 8K：OttoActionParams(4K servo_sequence_json)+ cJSON/MoveServos 用栈余量
+            xTaskCreate(ActionTask, "motion_action", 1024 * 8, this, configMAX_PRIORITIES - 1,
+                        &action_task_handle_);  // 8K：cJSON/舵机序列用栈余量
         }
     }
 
     void QueueAction(int action_type, int cycles = 0, int bpm = 0, const char* move_name = nullptr) {
-        OttoActionParams params = {action_type, cycles, bpm, "", nullptr};
+        MotionActionParams params = {action_type, cycles, bpm, "", nullptr};
         if (move_name) strncpy(params.move_name, move_name, sizeof(params.move_name) - 1);
         xQueueSend(action_queue_, &params, portMAX_DELAY);
         StartActionTaskIfNeeded();
@@ -338,7 +337,7 @@ private:
             ESP_LOGE(TAG, "序列JSON过长(%zu字节, 上限%zu)，请分段发送", len, kMaxServoSequenceJson);
             return;
         }
-        OttoActionParams params = {ACTION_SERVO_SEQUENCE, 0, 0, "", nullptr};
+        MotionActionParams params = {ACTION_SERVO_SEQUENCE, 0, 0, "", nullptr};
         params.servo_sequence_json = strdup(json);  // 堆上拷贝；ActionTask 消费后 free
         if (!params.servo_sequence_json) {
             ESP_LOGE(TAG, "strdup 失败(内存不足)");
@@ -348,13 +347,13 @@ private:
         StartActionTaskIfNeeded();
     }
 
-    // 入队用户录制动作（name 复用 move_name[32]，cycles 复用 OttoActionParams.cycles）。
+    // 入队用户录制动作（name 复用 move_name[32]，cycles 复用 MotionActionParams.cycles）。
     void QueueUserMove(const char* name, int cycles) {
         QueueAction(ACTION_PLAY_USER_MOVE, cycles, 0, name);
     }
 
     void LoadTrimsFromNVS() {
-        Settings settings("otto_trims", false);
+        Settings settings("servo_trims", false);
         int t[6];
         t[0] = settings.GetInt("s1", 0);
         t[1] = settings.GetInt("s2", 0);
@@ -368,30 +367,28 @@ private:
     }
 
 public:
-    OttoController(const HardwareConfig& hw) {
+    MotionController(const HardwareConfig& hw) {
         // 6 个 stewart 舵机引脚（顺序 = stewart_1..6；装配不同请改 config.h 的 servo_index）
-        servos_.Init(hw.left_leg_pin, hw.right_leg_pin, hw.left_foot_pin, hw.right_foot_pin,
-                   hw.left_hand_pin, hw.right_hand_pin);
+        servos_.Init(hw.s1_pin, hw.s2_pin, hw.s3_pin, hw.s4_pin, hw.s5_pin, hw.s6_pin);
         ESP_LOGI(TAG, "stewart 引脚: %d %d %d %d %d %d",
-                 hw.left_leg_pin, hw.right_leg_pin, hw.left_foot_pin, hw.right_foot_pin,
-                 hw.left_hand_pin, hw.right_hand_pin);
+                 hw.s1_pin, hw.s2_pin, hw.s3_pin, hw.s4_pin, hw.s5_pin, hw.s6_pin);
 
         reachy_player_ = new ReachyPlayer(servos_.GetChannels(), REACHY_STEWART_CONFIG);
         reachy_player_->LoadZeroFromNvs();
 
         LoadTrimsFromNVS();
 
-        action_queue_ = xQueueCreate(10, sizeof(OttoActionParams));
+        action_queue_ = xQueueCreate(10, sizeof(MotionActionParams));
         QueueAction(ACTION_HOME);
         RegisterMcpTools();
 
         // 自主手势引擎：1Hz esp_timer，在说话/聆听/待机时按情绪随机做短动作。
-        // esp_timer 任务优先级低，只判断+入队；舵机运动仍在 otto_action 任务。
+        // esp_timer 任务优先级低，只判断+入队；舵机运动仍在 motion_action 任务。
         const esp_timer_create_args_t tcfg = {
             .callback = GestureTick,
             .arg = this,
             .dispatch_method = ESP_TIMER_TASK,
-            .name = "otto_gesture",
+            .name = "auto_gesture",
         };
         if (esp_timer_create(&tcfg, &gesture_timer_) == ESP_OK) {
             esp_timer_start_periodic(gesture_timer_, 1000 * 1000);  // 1s
@@ -410,16 +407,16 @@ public:
         auto& mcp = McpServer::GetInstance();
         ESP_LOGI(TAG, "开始注册MCP工具...");
 
-        // ---- self.otto.dance ----
-        // 描述故意不内联 120 个动作名（会撑爆 tools/list 8000 字节分页，复现 emotion bug），
-        // 动作清单改用 self.otto.list_dances 在线查询。
+        // ---- self.reachmini.dance ----
+        // 描述故意不内联 120 个动作名（会撑爆 tools/list 8000 字节分页），
+        // 动作清单改用 self.reachmini.list_dances 在线查询。
         mcp.AddTool(
-            "self.otto.dance",
-            "让机器人跳预设舞蹈/表情动作。move: 动作名(用 self.otto.list_dances 查询全部120个动作)；"
+            "self.reachmini.dance",
+            "让机器人跳预设舞蹈/表情动作。move: 动作名(用 self.reachmini.list_dances 查询全部120个动作)；"
             "cycles: 重复1-10；bpm: 节拍60-180(默认114)。",
             PropertyList({Property("move", kPropertyTypeString, "simple_nod"),
-                           Property("cycles", kPropertyTypeInteger, 1, 1, 10),
-                           Property("bpm", kPropertyTypeInteger, 114, 60, 180)}),
+                          Property("cycles", kPropertyTypeInteger, 1, 1, 10),
+                          Property("bpm", kPropertyTypeInteger, 114, 60, 180)}),
             [this](const PropertyList& properties) -> ReturnValue {
                 std::string move = properties["move"].value<std::string>();
                 int cycles = properties["cycles"].value<int>();
@@ -428,38 +425,37 @@ public:
                 return true;
             });
 
-        // ---- self.otto.set_reachy_zero ----
+        // ---- self.reachmini.set_zero ----
         mcp.AddTool(
-            "self.otto.set_reachy_zero",
+            "self.reachmini.set_zero",
             "标定头部水平零位：先把6个舵机手动调到头部水平的姿态，再调用本工具，"
             "系统会把当前舵机读数固化为stewart零位并永久保存。之后跳舞的偏移量都以此为基准。",
             PropertyList(),
             [this](const PropertyList& properties) -> ReturnValue {
-                QueueAction(ACTION_SET_REACHY_ZERO);
+                QueueAction(ACTION_SET_ZERO);
                 return "已校准头部零位并保存";
             });
 
-        // ---- self.otto.play_user_move ----
+        // ---- self.reachmini.play_user_move ----
         // 播放用户用网页控制台录制并烘焙进固件的动作。描述故意保持简短、不内联动作名，
-        // 避免重蹈 self.otto.emotion 撑爆 8000 字节 tools/list 分页的覆辙（动作名改用
-        // self.otto.list_user_moves 在调用时返回）。
+        // 避免撑爆 8000 字节 tools/list 分页（动作名改用 self.reachmini.list_user_moves 在调用时返回）。
         mcp.AddTool(
-            "self.otto.play_user_move",
-            "播放用户自定义录制动作。name: 动作名(用 self.otto.list_user_moves 查询可用列表)；"
+            "self.reachmini.play_user_move",
+            "播放用户自定义录制动作。name: 动作名(用 self.reachmini.list_user_moves 查询可用列表)；"
             "cycles: 重复次数1-10(默认1)。",
             PropertyList({Property("name", kPropertyTypeString, ""),
-                           Property("cycles", kPropertyTypeInteger, 1, 1, 10)}),
+                          Property("cycles", kPropertyTypeInteger, 1, 1, 10)}),
             [this](const PropertyList& properties) -> ReturnValue {
                 std::string name = properties["name"].value<std::string>();
-                if (name.empty()) return "错误：name 不能为空，用 self.otto.list_user_moves 查询可用动作";
+                if (name.empty()) return "错误：name 不能为空，用 self.reachmini.list_user_moves 查询可用动作";
                 int cycles = properties["cycles"].value<int>();
                 QueueUserMove(name.c_str(), cycles);
                 return "已入队用户动作: " + name;
             });
 
-        // ---- self.otto.list_user_moves ----
+        // ---- self.reachmini.list_user_moves ----
         mcp.AddTool(
-            "self.otto.list_user_moves",
+            "self.reachmini.list_user_moves",
             "列出所有已烘焙进固件的用户录制动作名（逗号分隔）。",
             PropertyList(),
             [](const PropertyList& properties) -> ReturnValue {
@@ -474,12 +470,12 @@ public:
                 return names;
             });
 
-        // ---- self.otto.list_dances ----
-        // 返回全部预设舞蹈/动作名（逗号分隔），供 AI 选 self.otto.dance 的 move 参数。
+        // ---- self.reachmini.list_dances ----
+        // 返回全部预设舞蹈/动作名（逗号分隔），供 AI 选 self.reachmini.dance 的 move 参数。
         // 不内联进 dance 描述以避免 tools/list 8000 字节分页。
         mcp.AddTool(
-            "self.otto.list_dances",
-            "列出全部预设舞蹈/动作名（逗号分隔），用于 self.otto.dance 的 move 参数。",
+            "self.reachmini.list_dances",
+            "列出全部预设舞蹈/动作名（逗号分隔），用于 self.reachmini.dance 的 move 参数。",
             PropertyList(),
             [](const PropertyList& properties) -> ReturnValue {
                 std::string names;
@@ -490,20 +486,20 @@ public:
                 return names;
             });
 
-        // ---- self.otto.action (home) ----
+        // ---- self.reachmini.action (home) ----
         mcp.AddTool(
-            "self.otto.action",
+            "self.reachmini.action",
             "执行机器人基础动作。action: home(回到水平零位)。",
             PropertyList({Property("action", kPropertyTypeString, "home")}),
             [this](const PropertyList& properties) -> ReturnValue {
                 std::string action = properties["action"].value<std::string>();
                 if (action == "home") { QueueAction(ACTION_HOME); return true; }
-                return "错误：可用动作: home。跳舞请用 self.otto.dance。";
+                return "错误：可用动作: home。跳舞请用 self.reachmini.dance。";
             });
 
-        // ---- self.otto.servo_sequences ----
+        // ---- self.reachmini.servo_sequences ----
         mcp.AddTool(
-            "self.otto.servo_sequences",
+            "self.reachmini.servo_sequences",
             "AI自定义舵机动作（即兴动作）。支持分段发送：超过5个序列建议连续多次调用，系统自动排队顺序执行。"
             "舵机为 stewart_1..6，键名 s1..s6，值0-180度，90=水平零位（实际零位以标定为准）。"
             "sequence: 序列对象，含'a'动作数组，顶层可选'd'(序列间延迟毫秒)。"
@@ -518,29 +514,29 @@ public:
                 return true;
             });
 
-        // ---- self.otto.stop ----
-        mcp.AddTool("self.otto.stop", "立即停止所有动作并复位", PropertyList(),
-                           [this](const PropertyList& properties) -> ReturnValue {
-                               stop_flag_ = true;
-                               xQueueReset(action_queue_);
-                               is_action_in_progress_ = false;
-                               PowerManager::ResumeBatteryUpdate();
-                               QueueAction(ACTION_HOME);
-                               return true;
-                           });
+        // ---- self.reachmini.stop ----
+        mcp.AddTool("self.reachmini.stop", "立即停止所有动作并复位", PropertyList(),
+                    [this](const PropertyList& properties) -> ReturnValue {
+                        stop_flag_ = true;
+                        xQueueReset(action_queue_);
+                        is_action_in_progress_ = false;
+                        PowerManager::ResumeBatteryUpdate();
+                        QueueAction(ACTION_HOME);
+                        return true;
+                    });
 
-        // ---- self.otto.set_trim ----
+        // ---- self.reachmini.set_trim ----
         mcp.AddTool(
-            "self.otto.set_trim",
+            "self.reachmini.set_trim",
             "校准单个stewart舵机微调并永久保存。servo: s1..s6；trim_value: -50到50度。",
             PropertyList({Property("servo", kPropertyTypeString, "s1"),
                           Property("trim_value", kPropertyTypeInteger, 0, -50, 50)}),
             [this](const PropertyList& properties) -> ReturnValue {
                 std::string servo = properties["servo"].value<std::string>();
                 int trim_value = properties["trim_value"].value<int>();
-                Settings settings("otto_trims", true);
+                Settings settings("servo_trims", true);
                 int t[6];
-                Settings rd("otto_trims", false);
+                Settings rd("servo_trims", false);
                 for (int k = 0; k < 6; k++) {
                     char key[8]; snprintf(key, sizeof(key), "s%d", k + 1);
                     t[k] = rd.GetInt(key, 0);
@@ -556,53 +552,53 @@ public:
                 return "舵机 " + servo + " 微调设为 " + std::to_string(trim_value) + " 度，已保存";
             });
 
-        // ---- self.otto.get_trims ----
-        mcp.AddTool("self.otto.get_trims", "获取6个stewart舵机微调", PropertyList(),
-                           [this](const PropertyList& properties) -> ReturnValue {
-                               Settings rd("otto_trims", false);
-                               int t[6];
-                               for (int k = 0; k < 6; k++) {
-                                   char key[8]; snprintf(key, sizeof(key), "s%d", k + 1);
-                                   t[k] = rd.GetInt(key, 0);
-                               }
-                               std::string r = "{\"s1\":" + std::to_string(t[0]) +
-                                               ",\"s2\":" + std::to_string(t[1]) +
-                                               ",\"s3\":" + std::to_string(t[2]) +
-                                               ",\"s4\":" + std::to_string(t[3]) +
-                                               ",\"s5\":" + std::to_string(t[4]) +
-                                               ",\"s6\":" + std::to_string(t[5]) + "}";
-                               return r;
-                           });
+        // ---- self.reachmini.get_trims ----
+        mcp.AddTool("self.reachmini.get_trims", "获取6个stewart舵机微调", PropertyList(),
+                    [this](const PropertyList& properties) -> ReturnValue {
+                        Settings rd("servo_trims", false);
+                        int t[6];
+                        for (int k = 0; k < 6; k++) {
+                            char key[8]; snprintf(key, sizeof(key), "s%d", k + 1);
+                            t[k] = rd.GetInt(key, 0);
+                        }
+                        std::string r = "{\"s1\":" + std::to_string(t[0]) +
+                                        ",\"s2\":" + std::to_string(t[1]) +
+                                        ",\"s3\":" + std::to_string(t[2]) +
+                                        ",\"s4\":" + std::to_string(t[3]) +
+                                        ",\"s5\":" + std::to_string(t[4]) +
+                                        ",\"s6\":" + std::to_string(t[5]) + "}";
+                        return r;
+                    });
 
-        // ---- self.otto.get_status ----
-        mcp.AddTool("self.otto.get_status", "获取机器人状态 moving/idle", PropertyList(),
-                           [this](const PropertyList& properties) -> ReturnValue {
-                               return is_action_in_progress_ ? "moving" : "idle";
-                           });
+        // ---- self.reachmini.get_status ----
+        mcp.AddTool("self.reachmini.get_status", "获取机器人状态 moving/idle", PropertyList(),
+                    [this](const PropertyList& properties) -> ReturnValue {
+                        return is_action_in_progress_ ? "moving" : "idle";
+                    });
 
         // ---- self.battery.get_level ----
         mcp.AddTool("self.battery.get_level", "获取电池电量和充电状态", PropertyList(),
-                           [](const PropertyList& properties) -> ReturnValue {
-                               auto& board = Board::GetInstance();
-                               int level = 0; bool charging = false, discharging = false;
-                               board.GetBatteryLevel(level, charging, discharging);
-                               return "{\"level\":" + std::to_string(level) +
-                                      ",\"charging\":" + (charging ? "true" : "false") + "}";
-                           });
+                    [](const PropertyList& properties) -> ReturnValue {
+                        auto& board = Board::GetInstance();
+                        int level = 0; bool charging = false, discharging = false;
+                        board.GetBatteryLevel(level, charging, discharging);
+                        return "{\"level\":" + std::to_string(level) +
+                               ",\"charging\":" + (charging ? "true" : "false") + "}";
+                    });
 
-        // ---- self.otto.get_ip ----
-        mcp.AddTool("self.otto.get_ip", "获取WiFi IP地址", PropertyList(),
-                           [](const PropertyList& properties) -> ReturnValue {
-                               auto& wifi = WifiManager::GetInstance();
-                               std::string ip = wifi.GetIpAddress();
-                               if (ip.empty()) return "{\"ip\":\"\",\"connected\":false}";
-                               return "{\"ip\":\"" + ip + "\",\"connected\":true}";
-                           });
+        // ---- self.reachmini.get_ip ----
+        mcp.AddTool("self.reachmini.get_ip", "获取WiFi IP地址", PropertyList(),
+                    [](const PropertyList& properties) -> ReturnValue {
+                        auto& wifi = WifiManager::GetInstance();
+                        std::string ip = wifi.GetIpAddress();
+                        if (ip.empty()) return "{\"ip\":\"\",\"connected\":false}";
+                        return "{\"ip\":\"" + ip + "\",\"connected\":true}";
+                    });
 
-        // ---- self.otto.set_auto_gesture ----
+        // ---- self.reachmini.set_auto_gesture ----
         // 开关自主手势引擎（说话/聆听/待机时随机做动作）。觉得太活跃可关。
         mcp.AddTool(
-            "self.otto.set_auto_gesture",
+            "self.reachmini.set_auto_gesture",
             "开关自主手势引擎：说话/聆听/待机时按情绪随机做头部动作。enabled:true开/false关。"
             "关闭后机器人只在被明确要求时才动。",
             PropertyList({Property("enabled", kPropertyTypeBoolean, true)}),
@@ -615,7 +611,7 @@ public:
         ESP_LOGI(TAG, "MCP工具注册完成");
     }
 
-    ~OttoController() {
+    ~MotionController() {
         if (action_task_handle_ != nullptr) {
             vTaskDelete(action_task_handle_);
             action_task_handle_ = nullptr;
@@ -625,11 +621,11 @@ public:
     }
 };
 
-static OttoController* g_otto_controller = nullptr;
+static MotionController* g_motion_controller = nullptr;
 
-void InitializeOttoController(const HardwareConfig& hw_config) {
-    if (g_otto_controller == nullptr) {
-        g_otto_controller = new OttoController(hw_config);
-        ESP_LOGI(TAG, "Otto控制器已初始化并注册MCP工具");
+void InitializeMotionController(const HardwareConfig& hw_config) {
+    if (g_motion_controller == nullptr) {
+        g_motion_controller = new MotionController(hw_config);
+        ESP_LOGI(TAG, "运动控制器已初始化并注册MCP工具");
     }
 }

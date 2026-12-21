@@ -9,7 +9,7 @@
 // 重采样：按 sample_ms（默认 25）线性插值，每帧过渡段切成 round(dur_ms/sample_ms) 步，
 //   末步恰好落在该帧位姿上，保证连续。
 //
-// 输出：../../main/boards/otto-robot/reachy_user_moves_data.h（inline const 防止每 TU 复制撑爆 flash）
+// 输出：../../main/boards/reach-mini/reachy_user_moves_data.h（inline const 防止每 TU 复制撑爆 flash）
 //
 // 编译运行（须在 tools/reachy_bake/ 目录下，因输出用相对路径）：
 //   clang++ -std=c++17 -O2 bake_keyframes.cc -o bake_keyframes && ./bake_keyframes
@@ -152,7 +152,7 @@ std::string sanitize(const std::string& n) {
 
 int main() {
     const char* manifest_path = "keyframes_bake/_manifest.txt";
-    const char* out_path = "../../main/boards/otto-robot/reachy_user_moves_data.h";
+    const char* out_path = "../../main/boards/reach-mini/reachy_user_moves_data.h";
     const int kDefaultSampleMs = 25;
 
     std::ifstream mf(manifest_path);

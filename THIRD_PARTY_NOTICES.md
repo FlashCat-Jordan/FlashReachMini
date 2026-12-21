@@ -9,7 +9,7 @@ FlashReachMini 由闪猫科技（Shanmao Tech / 闪猫造物）发布。仓库�
 | 移植/衍生自 Reachy Mini 运动学与舞蹈库的代码、烘焙数据 | **Apache-2.0** | 保留署名与许可，全文见 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)。 |
 | 其他第三方（Font Awesome 图标、gifdec、部分脚本等） | 见下文 | 仅占少数文件。 |
 
-> 本仓库**不包含** GPL 来源的舵机驱动代码：原 Otto/Obijuan 派生的 PWM 与 6 路平台底层已被替换为闪猫独立实现的 `servo_channel.*` / `servo_platform.*`。原项目中的双足步态与其余 Otto 专用代码已移除。
+> 本仓库**不包含** GPL 来源的舵机驱动代码：舵机 PWM 与 6 路平台底层为闪猫独立实现的 `servo_channel.*` / `servo_platform.*`。
 
 ## 1. 小智 AI / xiaozhi-esp32（MIT）
 
@@ -20,11 +20,11 @@ FlashReachMini 由闪猫科技（Shanmao Tech / 闪猫造物）发布。仓库�
   - Copyright (c) 2025 Project Contributors
 - 使用方式：语音交互、通信协议、MCP、显示与音频等基础能力来自 xiaozhi-esp32；本仓库在基础上做了闪猫1号/Reachy 适配与修改。原 MIT 许可全文见 [licenses/MIT-xiaozhi-esp32.txt](licenses/MIT-xiaozhi-esp32.txt)。
 
-## 2. 闪猫1号 Otto 摄像头版 / shanmao1-otto（MIT）
+## 2. 闪猫1号开发板硬件适配基础（MIT）
 
 - 仓库：<https://github.com/FlashCat-Jordan/shanmao1-otto>
 - 许可：MIT
-- 使用方式：板级引脚、摄像头检测、屏幕/音频/电源初始化与 6 路舵机硬件适配基于闪猫科技此前的公开固件；FlashReachMini 沿用板级 ID `otto-robot`。涉及文件包括 `main/boards/otto-robot/otto_robot.cc`、`otto_controller.cc`、`otto_emoji_display.*`、`power_manager.h` 等（后续有闪猫的 Reachy 改造）。
+- 使用方式：闪猫1号全能机器人开发板的板级引脚、摄像头探测、屏幕/音频/电源初始化与硬件抽象源自闪猫科技此前的开源底座项目（`shanmao1-otto`），并在本仓库重构为 `main/boards/reach-mini/`（`reach_mini_board.cc`、`motion_controller.cc`、`reach_mini_display.*`、`power_manager.h` 等）。
 
 ## 3. Reachy Mini —— 外形来源、商标与数据（Apache-2.0）
 
@@ -48,7 +48,7 @@ FlashReachMini 由闪猫科技（Shanmao Tech / 闪猫造物）发布。仓库�
 
 ## 4. 其他第三方
 
-- **Font Awesome**：`main/boards/otto-robot/otto_icon_font.c` 由 `fontawesome-webfont.ttf` 生成（图标为 CC BY 4.0，字体为 SIL OFL 1.1，代码为 MIT）。见 <https://fontawesome.com/license/free>。
+- **Font Awesome**：`main/boards/reach-mini/status_icon_font.c` 由 `fontawesome-webfont.ttf` 生成（图标为 CC BY 4.0，字体为 SIL OFL 1.1，代码为 MIT）。见 <https://fontawesome.com/license/free>。
 - **gifdec**：`main/display/lvgl_display/gif/` 为公有领域（public domain），见 [main/display/lvgl_display/gif/LICENSE.txt](main/display/lvgl_display/gif/LICENSE.txt)。
 - **构建脚本**：`scripts/build_default_assets.py`、`scripts/spiffs_assets/spiffs_assets_gen.py` 含 Espressif 的 SPDX Apache-2.0 声明（Copyright (c) 2024-2025 Espressif Systems (Shanghai) CO LTD），相关输出文件保留其声明。
 - **ESP-IDF / Component Manager 依赖**（LVGL、ESP-SR、esp32-camera、esp_emote_gfx 等）不在本仓库内分发，构建时按各自许可获取；使用与再分发时请遵守各组件的许可。

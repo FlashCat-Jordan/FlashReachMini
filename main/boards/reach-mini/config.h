@@ -4,38 +4,38 @@
 #include <driver/adc.h>
 #include <driver/gpio.h>
 
-#define OTTO_VERSION_AUTO 0
-#define OTTO_VERSION_CAMERA 1
-#define OTTO_VERSION_NO_CAMERA 2
+#define HW_VERSION_AUTO 0
+#define HW_VERSION_CAMERA 1
+#define HW_VERSION_NO_CAMERA 2
 
-#ifndef OTTO_HARDWARE_VERSION
-#define OTTO_HARDWARE_VERSION OTTO_VERSION_AUTO
+#ifndef BOARD_HARDWARE_VERSION
+#define BOARD_HARDWARE_VERSION HW_VERSION_AUTO
 #endif
 
-enum OttoCameraType {
-    OTTO_CAMERA_NONE = 0,
-    OTTO_CAMERA_OV2640 = 1,
-    OTTO_CAMERA_OV3660 = 2,
-    OTTO_CAMERA_GC2145 = 3,
-    OTTO_CAMERA_UNKNOWN = 99,
+enum BoardCameraType {
+    BOARD_CAMERA_NONE = 0,
+    BOARD_CAMERA_OV2640 = 1,
+    BOARD_CAMERA_OV3660 = 2,
+    BOARD_CAMERA_GC2145 = 3,
+    BOARD_CAMERA_UNKNOWN = 99,
 };
 
-#define OTTO_OV2640_PID_1 0x2640
-#define OTTO_OV2640_PID_2 0x2626
-#define OTTO_OV3660_PID 0x3660
-#define OTTO_GC2145_PID 0x2145
+#define CAM_OV2640_PID_1 0x2640
+#define CAM_OV2640_PID_2 0x2626
+#define CAM_OV3660_PID 0x3660
+#define CAM_GC2145_PID 0x2145
 
 struct HardwareConfig {
     gpio_num_t power_charge_detect_pin;
     adc_unit_t power_adc_unit;
     adc_channel_t power_adc_channel;
 
-    gpio_num_t right_leg_pin;
-    gpio_num_t right_foot_pin;
-    gpio_num_t left_leg_pin;
-    gpio_num_t left_foot_pin;
-    gpio_num_t left_hand_pin;
-    gpio_num_t right_hand_pin;
+    gpio_num_t s1_pin;
+    gpio_num_t s2_pin;
+    gpio_num_t s3_pin;
+    gpio_num_t s4_pin;
+    gpio_num_t s5_pin;
+    gpio_num_t s6_pin;
 
     int audio_input_sample_rate;
     int audio_output_sample_rate;
@@ -69,12 +69,12 @@ constexpr HardwareConfig CAMERA_VERSION_CONFIG = {
     .power_adc_unit = ADC_UNIT_1,
     .power_adc_channel = ADC_CHANNEL_1,
 
-    .right_leg_pin = GPIO_NUM_43,
-    .right_foot_pin = GPIO_NUM_44,
-    .left_leg_pin = GPIO_NUM_5,
-    .left_foot_pin = GPIO_NUM_6,
-    .left_hand_pin = GPIO_NUM_4,
-    .right_hand_pin = GPIO_NUM_7,
+    .s1_pin = GPIO_NUM_5,
+    .s2_pin = GPIO_NUM_43,
+    .s3_pin = GPIO_NUM_6,
+    .s4_pin = GPIO_NUM_44,
+    .s5_pin = GPIO_NUM_4,
+    .s6_pin = GPIO_NUM_7,
 
     .audio_input_sample_rate = 16000,
     .audio_output_sample_rate = 16000,
@@ -108,12 +108,12 @@ constexpr HardwareConfig NON_CAMERA_VERSION_CONFIG = {
     .power_adc_unit = ADC_UNIT_2,
     .power_adc_channel = ADC_CHANNEL_3,
 
-    .right_leg_pin = GPIO_NUM_39,
-    .right_foot_pin = GPIO_NUM_38,
-    .left_leg_pin = GPIO_NUM_17,
-    .left_foot_pin = GPIO_NUM_18,
-    .left_hand_pin = GPIO_NUM_8,
-    .right_hand_pin = GPIO_NUM_12,
+    .s1_pin = GPIO_NUM_17,
+    .s2_pin = GPIO_NUM_39,
+    .s3_pin = GPIO_NUM_18,
+    .s4_pin = GPIO_NUM_38,
+    .s5_pin = GPIO_NUM_8,
+    .s6_pin = GPIO_NUM_12,
 
     .audio_input_sample_rate = 16000,
     .audio_output_sample_rate = 24000,
@@ -176,7 +176,7 @@ constexpr HardwareConfig NON_CAMERA_VERSION_CONFIG = {
 #define BOOT_BUTTON_GPIO GPIO_NUM_0
 
 // ---- Reachy Mini Stewart 平台配置 ----
-// 把 6 个物理舵机当作 stewart_1..6。servo_index: stewart 关节 k -> Otto servo_[] 下标
+// 把 6 个物理舵机当作 stewart_1..6。servo_index: stewart 关节 k -> 舵机通道下标
 // (默认按 Init 传入顺序 0..5，若装配接线不同请改这里)。
 // gain: 度/弧度，符号取决于舵机安装方向(默认 +180/π；若某舵机反向就把对应项取负)。
 // default_center_deg: 头部调水平时各舵机的物理角度(运行时会被 NVS 标定覆盖)。

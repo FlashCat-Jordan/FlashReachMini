@@ -40,7 +40,7 @@ int main() {
     for (int k = 0; k < 6; k++) neutral[k] = j[k];
 
     // ── 2. 打开输出文件 ──
-    const char* path = "../../main/boards/otto-robot/reachy_dances_data.h";
+    const char* path = "../../main/boards/reach-mini/reachy_dances_data.h";
     FILE* f = fopen(path, "w");
     if (!f) { fprintf(stderr, "cannot open %s\n", path); return 1; }
 
@@ -81,7 +81,7 @@ int main() {
         }
         if (bad) printf("  [%-22s] WARN: %d/%d samples IK unreachable\n", def.name, bad, n);
 
-        // 写数组（inline const：被 reachy_player.cc + otto_controller.cc 两个 TU include，
+        // 写数组（inline const：被 reachy_player.cc + motion_controller.cc 两个 TU include，
         // 用 inline const 避免每 TU 复制 411KB 表撑爆 flash，见 baked-table-dedup 记忆）
         fprintf(f, "inline const int16_t kMove_%s[] = {\n", def.name);
         for (int i = 0; i < n; i++) {

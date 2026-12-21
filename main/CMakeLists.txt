@@ -81,16 +81,16 @@ set(BUILTIN_ICON_FONT font_awesome_14_1)
 set(EMOTE_RESOLUTION "320_240")
 
 # Add board files according to BOARD_TYPE
-# FlashReachMini：只构建 otto-robot 板级。
-if(CONFIG_BOARD_TYPE_OTTO_ROBOT)
-    set(BOARD_TYPE "otto-robot")
+# FlashReachMini：只构建 reach-mini 板级。
+if(CONFIG_BOARD_TYPE_REACH_MINI)
+    set(BOARD_TYPE "reach-mini")
+    set(BOARD_NAME "reach-mini")
     set(BUILTIN_TEXT_FONT font_puhui_16_4)
     set(BUILTIN_ICON_FONT font_awesome_16_4)
-    set(DEFAULT_EMOJI_COLLECTION otto-gif)
 endif()
 
 if(NOT BOARD_TYPE AND NOT CMAKE_BUILD_EARLY_EXPANSION)
-    message(FATAL_ERROR "FlashReachMini only supports CONFIG_BOARD_TYPE_OTTO_ROBOT")
+    message(FATAL_ERROR "FlashReachMini only supports CONFIG_BOARD_TYPE_REACH_MINI")
 endif()
 
 if(MANUFACTURER)

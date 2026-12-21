@@ -110,7 +110,7 @@
 | 供电 | 锂电池 + USB（支持电量检测） |
 
 - 6 路舵机 GPIO、硬件引脚定义与安全限位提醒见 [docs/硬件与引脚.md](docs/硬件与引脚.md)。
-- 舵机接口沿用闪猫1号 Otto 摄像头版丝印，按顺序对应 Stewart 关节 `s1..s6`，可在 `main/boards/otto-robot/config.h` 中调整。
+- 舵机接口沿用闪猫1号全能机器人开发板丝印，按顺序对应 Stewart 关节 `s1..s6`，可在 `main/boards/reach-mini/config.h` 中调整。
 - 本仓库**不包含**任何 Reachy Mini 硬件设计文件或 3D/CAD 模型。
 
 ## 编译与烧录
@@ -136,7 +136,7 @@ idf.py -p /dev/cu.usbmodemXXXX flash monitor
 <details>
 <summary>默认构建配置与整包合并烧录说明</summary>
 
-- 默认板级：`BOARD_TYPE_OTTO_ROBOT`（仓库精简为仅保留 `otto-robot`）
+- 默认板级：`CONFIG_BOARD_TYPE_REACH_MINI`（仓库精简为仅保留 `reach-mini`）
 - 分区方案：`partitions/v2/16m.csv`（16 MB Flash，app 3.9 MB + assets 8 MB）
 - 默认语言/唤醒词：简体中文，默认唤醒词 **“你好小智”**（可在 `idf.py menuconfig` 中切换其他 ESP-SR 预训练唤醒词）
 - `idf.py flash` 会自动按 `build/flash_args` 烧录 bootloader、分区表、固件与资源分区；如需生成整包镜像：
@@ -171,9 +171,12 @@ FlashReachMini/
 │   ├── audio/ display/ protocols/     # 音频链路、LVGL 显示基类、WebSocket/MQTT 协议
 │   └── boards/
 │       ├── common/                    # 通用板级驱动（Wi-Fi、摄像头、电源等）
-│       └── otto-robot/                # FlashReachMini 板级实现
+│       └── reach-mini/                # FlashReachMini 板级实现
 │           ├── config.h               # 引脚定义与 REACHY_STEWART_CONFIG
-│           ├── otto_controller.cc     # 动作队列、MCP 工具、自主手势引擎
+│           ├── reach_mini_board.cc    # 板级初始化：屏幕、音频、摄像头、控制台
+│           ├── motion_controller.cc   # 动作队列、MCP 工具、自主手势引擎
+│           ├── reach_mini_display.cc/.h # 单眼显示封装与情绪码映射
+│           ├── status_icon_font.c     # 状态栏图标字体
 │           ├── reachy_player.cc/.h    # 离线烘焙动作查表播放器
 │           ├── reachy_eye.cc/.h       # Reachy 风格单眼 LVGL 绘制
 │           ├── reachy_dances_data.h   # 120 套烘焙动作数据（自动生成）
@@ -190,34 +193,34 @@ FlashReachMini/
 ### 定制开发
 
 - **新增 / 修改动作**：编辑 `tools/reachy_bake/reachy_dances.*`，或使用网页控制台录制关键帧 JSON，按 [tools/reachy_bake/README.md](tools/reachy_bake/README.md) 重新烘焙后编译固件。当前 app 分区余量约 2%（约 90 KB），扩充大表前建议先执行 `idf.py size` 检查空间。
-- **修改引脚与舵机映射**：编辑 `main/boards/otto-robot/config.h` 中的 `CAMERA_VERSION_CONFIG` 与 `REACHY_STEWART_CONFIG`（支持调整 `servo_index`、方向增益 `gain` 和默认零位）。
-- **扩展控制台与 MCP 工具**：网页 HTML/JS 位于 `websocket_control_server.cc`，板级 MCP 工具注册在 `otto_controller.cc` 的 `RegisterMcpTools()`。更多板级架构与开发约束见 [main/boards/otto-robot/README.md](main/boards/otto-robot/README.md) 与 [AGENTS.md](AGENTS.md)。
+- **修改引脚与舵机映射**：编辑 `main/boards/reach-mini/config.h` 中的 `CAMERA_VERSION_CONFIG` 与 `REACHY_STEWART_CONFIG`（支持调整 `servo_index`、方向增益 `gain` 和默认零位）。
+- **扩展控制台与 MCP 工具**：网页 HTML/JS 位于 `websocket_control_server.cc`，板级 MCP 工具注册在 `motion_controller.cc` 的 `RegisterMcpTools()`。更多板级架构与开发约束见 [main/boards/reach-mini/README.md](main/boards/reach-mini/README.md) 与 [AGENTS.md](AGENTS.md)。
 
 <details>
 <summary>查看全部设备端 MCP 工具列表（15 个）</summary>
 
 | 工具 | 说明 | 主要参数 |
 |---|---|---|
-| `self.otto.dance` | 播放预设舞蹈/动作 | `move`（见 `list_dances`）、`cycles` 1–10、`bpm` 60–180 |
-| `self.otto.list_dances` | 列出 120 个预设动作名 | — |
-| `self.otto.play_user_move` | 播放用户录制动作 | `name`、`cycles` 1–10 |
-| `self.otto.list_user_moves` | 列出已烘焙的用户动作 | — |
-| `self.otto.set_auto_gesture` | 开关自主手势引擎 | `enabled`：true / false |
-| `self.otto.set_reachy_zero` | 将当前位置标定为头部零位 | — |
-| `self.otto.set_trim` | 保存单路舵机微调 | `servo`：`s1..s6`、`trim_value`：`-50～50` |
-| `self.otto.get_trims` | 读取 6 路微调 | — |
-| `self.otto.servo_sequences` | 执行自定义舵机序列 | `sequence`：JSON 字符串 |
-| `self.otto.action` | 基础动作 | `action`：`home` |
-| `self.otto.stop` | 立即停止并回零 | — |
-| `self.otto.get_status` | 查询运动状态 | — |
-| `self.otto.get_ip` | 查询设备 Wi-Fi IP | — |
+| `self.reachmini.dance` | 播放预设舞蹈/动作 | `move`（见 `list_dances`）、`cycles` 1–10、`bpm` 60–180 |
+| `self.reachmini.list_dances` | 列出 120 个预设动作名 | — |
+| `self.reachmini.play_user_move` | 播放用户录制动作 | `name`、`cycles` 1–10 |
+| `self.reachmini.list_user_moves` | 列出已烘焙的用户动作 | — |
+| `self.reachmini.set_auto_gesture` | 开关自主手势引擎 | `enabled`：true / false |
+| `self.reachmini.set_zero` | 将当前位置标定为头部零位 | — |
+| `self.reachmini.set_trim` | 保存单路舵机微调 | `servo`：`s1..s6`、`trim_value`：`-50～50` |
+| `self.reachmini.get_trims` | 读取 6 路微调 | — |
+| `self.reachmini.servo_sequences` | 执行自定义舵机序列 | `sequence`：JSON 字符串 |
+| `self.reachmini.action` | 基础动作 | `action`：`home` |
+| `self.reachmini.stop` | 立即停止并回零 | — |
+| `self.reachmini.get_status` | 查询运动状态 | — |
+| `self.reachmini.get_ip` | 查询设备 Wi-Fi IP | — |
 | `self.battery.get_level` | 查询电量与充电状态 | — |
 | `self.camera.take_photo` | 拍照并识图（需摄像头） | 由服务端下发参数 |
 
 JSON-RPC 调用示例（`ws://<设备IP>:8080/ws`）：
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"self.otto.dance","arguments":{"move":"simple_nod","cycles":2,"bpm":114}}}
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"self.reachmini.dance","arguments":{"move":"simple_nod","cycles":2,"bpm":114}}}
 ```
 
 </details>
@@ -240,5 +243,5 @@ FlashReachMini 采用**分层开源许可**（完整说明见 [THIRD_PARTY_NOTIC
 
 - 闪猫科技官网：<https://shanmaotech.cn/>
 - 闪猫造物 Flashduck：<https://github.com/FlashCat-Jordan/Flashduck>
-- 闪猫1号 Otto 摄像头版：<https://github.com/FlashCat-Jordan/shanmao1-otto>
-- 项目文档：[使用说明](docs/使用说明.md) · [硬件与引脚](docs/硬件与引脚.md) · [动作烘焙指南](tools/reachy_bake/README.md) · [板级说明](main/boards/otto-robot/README.md)
+- 闪猫1号开源开发板：<https://github.com/FlashCat-Jordan/shanmao1-otto>
+- 项目文档：[使用说明](docs/使用说明.md) · [硬件与引脚](docs/硬件与引脚.md) · [动作烘焙指南](tools/reachy_bake/README.md) · [板级说明](main/boards/reach-mini/README.md)
