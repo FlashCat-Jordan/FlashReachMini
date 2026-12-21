@@ -29,7 +29,7 @@
   <a href="#build--flash"><b>Build &amp; Flash</b></a> ·
   <a href="#development"><b>Development</b></a> ·
   <a href="docs/使用说明.md"><b>User Guide (中文)</b></a> ·
-  <a href="#license--credits"><b>License &amp; Credits</b></a>
+  <a href="#license"><b>License</b></a>
 </p>
 
 ---
@@ -44,7 +44,7 @@ While its **exterior is reproduced from Pollen Robotics' Reachy Mini** (rounded 
 - **Pre-baked offline kinematics**: closed-form 6-DOF Stewart inverse kinematics are computed offline and stored as `int16` milliradian lookup tables, enabling 120 fluid moves with zero runtime IK overhead;
 - **Desktop companion capabilities**: adds a 1 Hz autonomous gesture engine, a Reachy-style LVGL single-eye UI, a built-in LAN web console, keyframe motion recording/baking, and per-servo calibration/trims.
 
-> **Disclaimer:** This is an independent project by FlashCat Technology and is not affiliated with, sponsored by, or endorsed by Pollen Robotics. "REACHY" is a registered trademark of Pollen Robotics. This repository contains firmware source and product imagery only — **no Reachy Mini hardware design or CAD files are included**. Original FlashCat work is licensed under **CC BY-NC-SA 4.0 (personal & non-commercial use only)**; upstream open-source components retain their original licenses. See [License & Credits](#license--credits) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+> **Disclaimer:** This is an independent project by FlashCat Technology and is not affiliated with, sponsored by, or endorsed by Pollen Robotics. "REACHY" is a registered trademark of Pollen Robotics. This repository contains firmware source and product imagery only — **no Reachy Mini hardware design or CAD files are included**. See [License](#license) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Features
 
@@ -223,23 +223,14 @@ JSON-RPC example (`ws://<device-ip>:8080/ws`):
 
 </details>
 
-## License & Credits
+## License
 
-FlashReachMini uses **layered licensing** (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for complete notices):
-
-| Component | License | Details |
-|---|---|---|
-| **Original FlashCat work** | **CC BY-NC-SA 4.0** | `servo_channel.*`, `servo_platform.*`, Reachy integration & auto-gestures, single-eye UI, web console, keyframe baker, docs & imagery; **non-commercial use only** (commercial licensing requires written permission from FlashCat Technology). See [LICENSE](LICENSE) |
-| **Voice & board foundation** | **MIT** | Derived from [xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) and [shanmao1-otto](https://github.com/FlashCat-Jordan/shanmao1-otto); original copyright & MIT text in [licenses/MIT-xiaozhi-esp32.txt](licenses/MIT-xiaozhi-esp32.txt) |
-| **Reachy motion & kinematics** | **Apache-2.0** | 20 preset dances and closed-form IK ported from Pollen Robotics' [reachy_mini_dances_library](https://github.com/pollen-robotics/reachy_mini_dances_library) and [reachy_mini_rust_kinematics](https://github.com/pollen-robotics/reachy_mini_rust_kinematics); see [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) |
-| **Other third-party assets** | Respective licenses | Font Awesome icons (CC BY 4.0 / OFL 1.1), gifdec (public domain), etc. — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
-
-- Exterior reproduced from Pollen Robotics' [Reachy Mini](https://github.com/pollen-robotics/reachy_mini) (hardware design files are CC BY-SA-NC and are not included in this repository). Not affiliated with or endorsed by Pollen Robotics; "REACHY" is their registered trademark.
-- The servo layer is independently implemented by FlashCat and contains **no GPL servo code**.
+- Original FlashCat work is licensed under **CC BY-NC-SA 4.0** (personal study & non-commercial use only; commercial use requires written permission), see [LICENSE](LICENSE).
+- Third-party components retain their respective open-source licenses; full attributions and notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Exterior reproduced from Pollen Robotics' [Reachy Mini](https://github.com/pollen-robotics/reachy_mini); not affiliated with or endorsed by Pollen Robotics, and no hardware/CAD files are included.
 
 ## Links
 
 - FlashCat Technology: <https://shanmaotech.cn/>
 - Flashduck: <https://github.com/FlashCat-Jordan/Flashduck>
-- Shanmao 1 Dev Board Base: <https://github.com/FlashCat-Jordan/shanmao1-otto>
 - Docs: [User Guide (中文)](docs/使用说明.md) · [Hardware & Pinout](docs/硬件与引脚.md) · [Baker Tools](tools/reachy_bake/README.md) · [Board Docs](main/boards/reach-mini/README.md)

@@ -29,7 +29,7 @@
   <a href="#编译与烧录"><b>编译与烧录</b></a> ·
   <a href="#二次开发"><b>二次开发</b></a> ·
   <a href="docs/使用说明.md"><b>使用说明</b></a> ·
-  <a href="#开源许可与致谢"><b>许可与致谢</b></a>
+  <a href="#开源许可"><b>开源许可</b></a>
 </p>
 
 ---
@@ -44,7 +44,7 @@
 - **离线烘焙运动学**：将 6-DOF Stewart 闭式逆运动学提前烘焙为 `int16` 毫弧度查找表，单片机无需实时算 IK 即可流畅演绎 120 套动作；
 - **桌面陪伴体验增强**：内置 1 Hz 自主手势引擎、Reachy 风格单眼 LVGL 动效、局域网网页控制台、关键帧录制烘焙与 6 路舵机独立标定/微调。
 
-> **声明**：本项目为闪猫科技独立项目，与 Pollen Robotics 无关联，未获其授权或背书；“REACHY”为其注册商标。本仓库仅提供固件源码与产品图，**不包含 Reachy Mini 的硬件设计或 CAD 文件**。闪猫原创部分采用 **CC BY-NC-SA 4.0（仅限个人学习与非商业使用）**，上游开源组件保留原许可，详见 [开源许可与致谢](#开源许可与致谢) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+> **声明**：本项目为闪猫科技独立项目，与 Pollen Robotics 无关联，未获其授权或背书，“REACHY”为其注册商标。本仓库仅公开固件源码与产品图，**不含 Reachy Mini 硬件设计或 CAD 文件**；许可详见 [开源许可](#开源许可) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 核心功能
 
@@ -225,23 +225,14 @@ JSON-RPC 调用示例（`ws://<设备IP>:8080/ws`）：
 
 </details>
 
-## 开源许可与致谢
+## 开源许可
 
-FlashReachMini 采用**分层开源许可**（完整说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）：
-
-| 组成部分 | 许可 | 说明 |
-|---|---|---|
-| **闪猫科技原创部分** | **CC BY-NC-SA 4.0** | 涵盖舵机底层 `servo_channel.*` / `servo_platform.*`、Reachy 集成与自主手势、单眼 UI、网页控制台、动作录制、文档与图片；仅限个人学习与**非商业**使用，商用需另行书面授权，见 [LICENSE](LICENSE) |
-| **底层语音与硬件抽象** | **MIT** | 继承自 [xiaozhi-esp32](https://github.com/78/xiaozhi-esp32) 与 [shanmao1-otto](https://github.com/FlashCat-Jordan/shanmao1-otto)，保留原版权与 MIT 许可全文（[licenses/MIT-xiaozhi-esp32.txt](licenses/MIT-xiaozhi-esp32.txt)） |
-| **Reachy 动作与运动学** | **Apache-2.0** | 20 个预设舞与闭式逆运动学移植自 Pollen Robotics 的 [reachy_mini_dances_library](https://github.com/pollen-robotics/reachy_mini_dances_library) 与 [reachy_mini_rust_kinematics](https://github.com/pollen-robotics/reachy_mini_rust_kinematics)，见 [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) |
-| **其他第三方组件** | 各自原许可 | Font Awesome 图标（CC BY 4.0 / OFL 1.1）、gifdec（公有领域）等，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
-
-- 本项目外形复刻自 Pollen Robotics 的 [Reachy Mini](https://github.com/pollen-robotics/reachy_mini)（其硬件设计文件为 CC BY-SA-NC，本仓库不含 CAD/硬件文件），与 Pollen Robotics 无任何关联、合作或背书，“REACHY”为其注册商标。
-- 本仓库舵机层为闪猫独立实现，**不包含任何 GPL 舵机代码**。
+- 闪猫科技原创部分采用 **CC BY-NC-SA 4.0**（仅限个人学习与非商业使用，商用需另行书面授权），见 [LICENSE](LICENSE)；
+- 仓库内第三方开源组件保留各自原许可，完整署名、第三方清单与非官方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；
+- 外观复刻自 Pollen Robotics 的 [Reachy Mini](https://github.com/pollen-robotics/reachy_mini)，本项目与其无关联，仓库不含任何硬件/CAD 文件。
 
 ## 相关链接
 
 - 闪猫科技官网：<https://shanmaotech.cn/>
 - 闪猫造物 Flashduck：<https://github.com/FlashCat-Jordan/Flashduck>
-- 闪猫1号开源开发板：<https://github.com/FlashCat-Jordan/shanmao1-otto>
 - 项目文档：[使用说明](docs/使用说明.md) · [硬件与引脚](docs/硬件与引脚.md) · [动作烘焙指南](tools/reachy_bake/README.md) · [板级说明](main/boards/reach-mini/README.md)
